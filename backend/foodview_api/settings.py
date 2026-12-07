@@ -275,7 +275,7 @@ SIMPLE_JWT = {
 JWT_AUTH_COOKIE          = 'ingrexa_refresh'
 JWT_AUTH_COOKIE_SECURE   = not DEBUG
 JWT_AUTH_COOKIE_HTTPONLY = True
-JWT_AUTH_COOKIE_SAMESITE = 'Lax'
+JWT_AUTH_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
 JWT_AUTH_COOKIE_MAX_AGE  = 7 * 24 * 60 * 60
 
 # Logging for Security Monitoring (Console only for development)

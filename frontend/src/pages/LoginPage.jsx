@@ -175,7 +175,7 @@ const LoginPage = ({ onNavigate, onLoginSuccess }) => {
           }}
           onError={(err) => {
             console.error('Google Button Error:', err);
-            setError(`Google Auth Error: ${err?.error || err?.error_description || 'Popup blocked or not authorized. Check Google Cloud Console (Authorized JS Origins must include http://localhost:3000)'}`);
+            setError(`Google Auth Error: ${err?.error || err?.error_description || `Popup blocked or not authorized. Ensure ${window.location.origin} is added in Google Cloud Console.`}`);
           }}
         />
       </div>

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api';
-import '../components/Auth/AuthPremium.css'; // Utilizing the existing Clinical Sanctuary styles
+import '../components/Auth/AuthPremium.css';
 
-function HistoryPage({ onNavigate, user, onSelectHistoryItem }) {
+function HistoryPage({ onNavigate, onSelectHistoryItem }) {
     const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -117,7 +117,7 @@ function HistoryPage({ onNavigate, user, onSelectHistoryItem }) {
                                 </div>
                             </div>
                             <div className="history-item-score">
-                                <span className="score-mini-pill" style={{ background: gradeColorMap[item.grade.toLowerCase()] || gradeColorMap.unknown }}>
+                                <span className="score-mini-pill" style={{ background: gradeColorMap[(item.grade || 'unknown').toLowerCase()] || gradeColorMap.unknown }}>
                                     {item.score !== 'unknown' ? item.score : item.grade.toUpperCase()}
                                 </span>
                             </div>

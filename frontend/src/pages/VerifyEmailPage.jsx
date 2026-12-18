@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import '../components/Auth/VerifyEmail.css';
 import api from '../api';
 
+const REDIRECT_DELAY_MS = 1500;
+
 const VerifyEmailPage = ({ onNavigate }) => {
-  const [status, setStatus] = useState('verifying'); // verifying | success | error
+  const [status, setStatus] = useState('verifying');
   const [message, setMessage] = useState('');
-  const [progress, setProgress] = useState(0);
   const [exiting, setExiting] = useState(false);
-  const progressRef = useRef(null);
-  const REDIRECT_DELAY = 1500; // ms before redirect
 
   useEffect(() => {
     const token = window.location.pathname.split('/verify-email/')[1]?.replace(/\/$/, '');
@@ -16,42 +15,42 @@ const VerifyEmailPage = ({ onNavigate }) => {
     if (!token) {
       setStatus('error');
       setMessage('This verification link is invalid or has expired.');
-      return;
+      return undefined;
     }
 
+    let exitTimer;
+    let navTimer;
+
     api.get(`/api/auth/verify-email/${token}/`)
-      .then(res => {
+      .then((res) => {
         setStatus('success');
         setMessage(res.data.message);
-
-
-        // Fade-out then navigate
-        setTimeout(() => {
+        exitTimer = setTimeout(() => {
           setExiting(true);
-          setTimeout(() => {
-            onNavigate('login');
-          }, 600);
-        }, REDIRECT_DELAY);
+          navTimer = setTimeout(() => onNavigate('login'), 600);
+        }, REDIRECT_DELAY_MS);
       })
-      .catch(err => {
+      .catch((err) => {
         setStatus('error');
         setMessage(err.response?.data?.message || 'We could not verify your email. The link may have expired.');
       });
 
     return () => {
-      if (progressRef.current) clearInterval(progressRef.current);
+      clearTimeout(exitTimer);
+      clearTimeout(navTimer);
     };
-  }, []);
+  }, [onNavigate]);
 
   return (
     <div className={`verify-page${exiting ? ' verify-page--exit' : ''}`}>
-      {/* Animated background blobs */}
       <div className="verify-blob verify-blob--1" />
       <div className="verify-blob verify-blob--2" />
 
-      <div className={`verify-card${status === 'success' ? ' verify-card--success' : ''}${status === 'error' ? ' verify-card--error' : ''}`}>
-
-        {/* ── VERIFYING ── */}
+      <div
+        className={`verify-card${status === 'success' ? ' verify-card--success' : ''}${
+          status === 'error' ? ' verify-card--error' : ''
+        }`}
+      >
         {status === 'verifying' && (
           <div className="verify-state verify-state--verifying">
             <div className="verify-spinner">
@@ -65,25 +64,19 @@ const VerifyEmailPage = ({ onNavigate }) => {
           </div>
         )}
 
-        {/* ── SUCCESS ── */}
         {status === 'success' && (
           <div className="verify-state verify-state--success">
-            {/* Animated check circle */}
             <div className="verify-check-wrap">
               <svg className="verify-check-svg" viewBox="0 0 52 52">
                 <circle className="verify-check-circle" cx="26" cy="26" r="25" fill="none" />
                 <path className="verify-check-mark" fill="none" d="M14 27l8 8 16-16" />
               </svg>
             </div>
-
             <h1 className="verify-title">Email verified!</h1>
             <p className="verify-subtitle">You're all set. Redirecting you to sign in…</p>
-
-
           </div>
         )}
 
-        {/* ── ERROR ── */}
         {status === 'error' && (
           <div className="verify-state verify-state--error">
             <div className="verify-error-icon">
@@ -93,10 +86,8 @@ const VerifyEmailPage = ({ onNavigate }) => {
                 <line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
             </div>
-
             <h1 className="verify-title">Verification failed</h1>
             <p className="verify-subtitle">{message}</p>
-
             <button className="verify-btn" onClick={() => onNavigate('signup')}>
               Back to sign up
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -106,7 +97,6 @@ const VerifyEmailPage = ({ onNavigate }) => {
             </button>
           </div>
         )}
-
       </div>
     </div>
   );

@@ -4,7 +4,6 @@ import Footer from './components/Layout/Footer';
 import UploadSection from './components/Analyzer/UploadSection';
 import ResultsSection from './components/Analyzer/ResultsSection';
 
-// Page Views
 import HomePage from './pages/HomePage';
 import EncyclopediaPage from './pages/EncyclopediaPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
@@ -15,6 +14,7 @@ import SettingsPage from './pages/SettingsPage';
 import HistoryPage from './pages/HistoryPage';
 import api, { setAccessToken, clearAccessToken, getAccessToken } from './api';
 
+const PUBLIC_PAGES = ['home', 'contact', 'encyclopedia', 'login', 'signup', 'verify-email'];
 
 function App() {
     const [currentPage, setCurrentPage] = useState(() => {
@@ -25,7 +25,6 @@ function App() {
     });
     const [showResults, setShowResults] = useState(false);
     const [analysisData, setAnalysisData] = useState(null);
-    const [uploadedImage, setUploadedImage] = useState(null);
     const [user, setUser] = useState(null);
 
     const logout = useCallback(() => {
@@ -41,17 +40,16 @@ function App() {
             const res = await api.get('/api/auth/me/');
             if (res.data?.success) setUser(res.data.user);
         } catch (err) {
-            if (err.response?.status === 401 || err.response?.status === 403) logout();
+            if (err.response?.status === 401 || err.response?.status === 403) {
+                logout();
+            }
         }
     }, [logout]);
 
     useEffect(() => {
         const onExpired = () => {
             setUser(null);
-            setCurrentPage((prev) => {
-                const publicPages = ['home', 'contact', 'login', 'signup', 'verify-email'];
-                return publicPages.includes(prev) ? prev : 'login';
-            });
+            setCurrentPage((prev) => (PUBLIC_PAGES.includes(prev) ? prev : 'login'));
         };
         window.addEventListener('ingrexa:session-expired', onExpired);
         return () => window.removeEventListener('ingrexa:session-expired', onExpired);
@@ -60,47 +58,39 @@ function App() {
     useEffect(() => {
         const restoreSession = async () => {
             try {
-                const res = await api.post('/api/auth/token/refresh/', {}, { withCredentials: true });
+                const res = await api.post('/api/auth/token/refresh/', {});
                 if (res.data?.access) {
                     setAccessToken(res.data.access);
                     await fetchUser();
                 }
             } catch {
-                // no refresh cookie, user stays logged out
+                // No active refresh cookie; user remains signed out
             }
         };
         restoreSession();
     }, [fetchUser]);
 
     useEffect(() => {
+        if (user && (currentPage === 'login' || currentPage === 'signup')) {
+            setCurrentPage('analyze');
+            sessionStorage.setItem('ingrexa_current_page', 'analyze');
+        }
+    }, [user, currentPage]);
+
+    useEffect(() => {
         window.scrollTo(0, 0);
-        const t = setTimeout(() => window.scrollTo(0, 0), 10);
-        return () => clearTimeout(t);
+        const timer = setTimeout(() => window.scrollTo(0, 0), 10);
+        return () => clearTimeout(timer);
     }, [currentPage, showResults]);
 
-    const handleAnalyze = (data, image) => {
+    const handleAnalyze = (data) => {
         setAnalysisData(data);
-        setUploadedImage(image);
         setShowResults(true);
     };
 
     const handleAnalyzeNew = () => {
         setShowResults(false);
         setAnalysisData(null);
-        setUploadedImage(null);
-    };
-
-    const handleNavigate = (page) => {
-        if (typeof page === 'object' && page.type === 'history_item') {
-            handleHistorySelect(page.item);
-            return;
-        }
-        if (window.location.pathname.startsWith('/verify-email/') || currentPage === 'verify-email') {
-            window.history.pushState({}, '', '/');
-        }
-        setCurrentPage(page);
-        sessionStorage.setItem('ingrexa_current_page', page);
-        setShowResults(false);
     };
 
     const handleHistorySelect = (item) => {
@@ -115,42 +105,59 @@ function App() {
             },
         };
         setAnalysisData(analysisWithMeta);
-        setUploadedImage(item.image_url || null);
         setShowResults(true);
         setCurrentPage('analyze');
         sessionStorage.setItem('ingrexa_current_page', 'analyze');
     };
-    
+
+    const handleNavigate = (page) => {
+        if (typeof page === 'object' && page?.type === 'history_item') {
+            handleHistorySelect(page.item);
+            return;
+        }
+        if (window.location.pathname.startsWith('/verify-email/') || currentPage === 'verify-email') {
+            window.history.pushState({}, '', '/');
+        }
+        setCurrentPage(page);
+        sessionStorage.setItem('ingrexa_current_page', page);
+        setShowResults(false);
+    };
+
+    const handleLoginSuccess = (token) => {
+        setAccessToken(token);
+        fetchUser();
+    };
+
     const renderContent = () => {
         if (currentPage === 'verify-email') {
             return <VerifyEmailPage onNavigate={handleNavigate} />;
         }
-        if (currentPage === 'home') return <HomePage onNavigate={handleNavigate} user={user} />;
+        if (currentPage === 'home') return <HomePage onNavigate={handleNavigate} />;
         if (currentPage === 'contact') return <ContactPage />;
         if (currentPage === 'encyclopedia') return <EncyclopediaPage />;
 
         if (currentPage === 'login' || currentPage === 'signup') {
-            if (user) {
-                setTimeout(() => handleNavigate('analyze'), 0);
-                return <UploadSection onAnalyze={handleAnalyze} user={user} />;
-            }
-            const onLoginSuccess = (token) => { setAccessToken(token); fetchUser(); };
             return (
                 <>
                     <UploadSection onAnalyze={handleAnalyze} user={user} />
                     <div className="auth-page-premium is-modal">
                         <div className="auth-bg-accent"></div>
-                        {currentPage === 'login' 
-                            ? <LoginPage onNavigate={handleNavigate} onLoginSuccess={onLoginSuccess} />
-                            : <SignupPage onNavigate={handleNavigate} onLoginSuccess={onLoginSuccess} />
-                        }
+                        {currentPage === 'login' ? (
+                            <LoginPage onNavigate={handleNavigate} onLoginSuccess={handleLoginSuccess} />
+                        ) : (
+                            <SignupPage onNavigate={handleNavigate} onLoginSuccess={handleLoginSuccess} />
+                        )}
                     </div>
                 </>
             );
         }
 
-        if (currentPage === 'settings') return <SettingsPage onNavigate={handleNavigate} user={user} setUser={setUser} />;
-        if (currentPage === 'history') return <HistoryPage onNavigate={handleNavigate} user={user} onSelectHistoryItem={handleHistorySelect} />;
+        if (currentPage === 'settings') {
+            return <SettingsPage onNavigate={handleNavigate} user={user} setUser={setUser} />;
+        }
+        if (currentPage === 'history') {
+            return <HistoryPage onNavigate={handleNavigate} onSelectHistoryItem={handleHistorySelect} />;
+        }
 
         if (!getAccessToken()) {
             return (
@@ -158,7 +165,7 @@ function App() {
                     <UploadSection onAnalyze={handleAnalyze} user={user} />
                     <div className="auth-page-premium is-modal">
                         <div className="auth-bg-accent"></div>
-                        <LoginPage onNavigate={handleNavigate} onLoginSuccess={(tok) => { setAccessToken(tok); fetchUser(); }} />
+                        <LoginPage onNavigate={handleNavigate} onLoginSuccess={handleLoginSuccess} />
                     </div>
                 </>
             );
@@ -167,12 +174,7 @@ function App() {
         return !showResults || !analysisData ? (
             <UploadSection onAnalyze={handleAnalyze} user={user} />
         ) : (
-            <ResultsSection
-                data={analysisData}
-                image={uploadedImage}
-                onAnalyzeNew={handleAnalyzeNew}
-                onNavigate={handleNavigate}
-            />
+            <ResultsSection data={analysisData} onAnalyzeNew={handleAnalyzeNew} />
         );
     };
 

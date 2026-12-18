@@ -38,9 +38,8 @@ const aiProviders = [
     },
 ];
 
-function SettingsPage({ onNavigate, user, setUser }) {
+function SettingsPage({ user, setUser }) {
     const [goal, setGoal] = useState('Regular');
-    const [loading, setLoading] = useState(true);
     const [aiProvider, setAiProvider] = useState(() => localStorage.getItem(AI_PROVIDER_KEY) || 'auto');
 
     const goals = [
@@ -65,19 +64,19 @@ function SettingsPage({ onNavigate, user, setUser }) {
                 }
             } catch (err) {
                 console.error("Failed to load settings data", err);
-            } finally {
-                setLoading(false);
             }
         };
         fetchSettingsData();
     }, [user]);
 
     const handleGoalChange = async (selectedGoal) => {
+        const previousGoal = goal;
         setGoal(selectedGoal);
         try {
             await api.patch('/api/auth/me/', { health_goal: selectedGoal });
             if (user) setUser({ ...user, health_goal: selectedGoal });
         } catch (err) {
+            setGoal(previousGoal);
             console.error("Failed to update goal", err);
         }
     };

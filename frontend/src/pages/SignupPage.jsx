@@ -137,7 +137,11 @@ const SignupPage = ({ onNavigate, onLoginSuccess }) => {
               if (onLoginSuccess) onLoginSuccess(response.data.access);
               onNavigate('analyze');
             } catch (err) {
-              setError(err.response?.data?.message || 'Google authentication failed.');
+              if (!err.response) {
+                setError('Unable to reach the server. If the server is waking up, please wait a moment and try again.');
+              } else {
+                setError(err.response?.data?.message || 'Google authentication failed.');
+              }
             } finally {
               setLoading(false);
             }

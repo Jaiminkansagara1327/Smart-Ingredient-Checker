@@ -61,58 +61,48 @@ function Header({ onNavigate, currentPage, user, setUser }) {
 
       const { order_id, amount, currency, key_id } = orderResponse.data;
 
-      // Step 2: Load Razorpay lazily (Finding #9)
       const Razorpay = await loadRazorpay();
 
-      // Step 3: Open Razorpay Checkout Popup
       const options = {
         key: key_id,
-        amount: amount,
-        currency: currency,
+        amount,
+        currency,
         name: 'Ingrexa',
         description: 'Support Independent Food Analysis',
-        order_id: order_id,
+        order_id,
         handler: async function (response) {
-            // Step 3: Verify Payment in Backend after success
-            try {
-              const verifyResponse = await api.post('/api/razorpay/verify-payment/', {
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-              });
-              
-              if (verifyResponse.data.success) {
-                  alert('Thank you for your support! Payment verified successfully.');
-              } else {
-                  alert('Payment verification failed. Please contact us if money was deducted.');
-              }
-            } catch (err) {
-              console.error('Verification error:', err);
-              alert('Error verifying payment. Please contact support.');
+          try {
+            const verifyResponse = await api.post('/api/razorpay/verify-payment/', {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            if (verifyResponse.data.success) {
+              alert('Thank you for your support! Payment verified successfully.');
+            } else {
+              alert('Payment verification failed. Please contact us if money was deducted.');
             }
+          } catch (err) {
+            console.error('Verification error:', err);
+            alert('Error verifying payment. Please contact support.');
+          } finally {
+            setIsProcessingSupport(false);
+          }
         },
-        prefill: {
-          name: '',
-          email: '',
-          contact: ''
-        },
-        theme: {
-          color: '#1a73e8' // Google Blue accent color
-        },
+        prefill: { name: '', email: '', contact: '' },
+        theme: { color: '#1a73e8' },
         modal: {
-            ondismiss: function() {
-                setIsProcessingSupport(false);
-            }
-        }
+          ondismiss: function () {
+            setIsProcessingSupport(false);
+          },
+        },
       };
 
       const rzp = new Razorpay(options);
       rzp.open();
-
     } catch (error) {
       console.error('Razorpay Error:', error);
       alert('Could not initiate payment. Please try again later.');
-    } finally {
       setIsProcessingSupport(false);
     }
   };

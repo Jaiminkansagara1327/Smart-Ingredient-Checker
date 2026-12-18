@@ -13,7 +13,11 @@ if not _secret_key:
     _secret_key = 'django-insecure-local-dev-only-do-not-use-in-production'
 SECRET_KEY = _secret_key
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
-ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -105,16 +109,14 @@ if db_from_env:
     db_from_env['DISABLE_SERVER_SIDE_CURSORS'] = True
     DATABASES['default'].update(db_from_env)
 
-# Static Files (Whitenoise)
-STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-
 # Allow Render Hosting
 if not DEBUG:
-    # Use ALLOWED_HOSTS env var in production. E.g. "myapp.onrender.com,www.myapp.com"
-    render_hosts = os.getenv('RENDER_EXTERNAL_HOSTNAME', '')
-    if render_hosts:
-        ALLOWED_HOSTS += [render_hosts]
+    render_hosts = [
+        host.strip()
+        for host in os.getenv('RENDER_EXTERNAL_HOSTNAME', '').split(',')
+        if host.strip()
+    ]
+    ALLOWED_HOSTS.extend(render_hosts)
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -145,17 +147,22 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# Static files
+# Static files (Whitenoise)
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # CORS Settings
-CORS_ALLOWED_ORIGINS = os.getenv(
-    'CORS_ALLOWED_ORIGINS',
-    'http://localhost:3000,http://127.0.0.1:3000'
-).split(',')
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        'CORS_ALLOWED_ORIGINS',
+        'http://localhost:3000,http://127.0.0.1:3000'
+    ).split(',')
+    if origin.strip()
+]
 CORS_ALLOW_CREDENTIALS = True
 
 # Media files
@@ -376,8 +383,13 @@ CELERY_TASK_ROUTES = {
 CELERY_TASK_ALWAYS_EAGER = os.getenv('CELERY_TASK_ALWAYS_EAGER', 'False') == 'True'
 CELERY_TASK_EAGER_PROPAGATES = os.getenv('CELERY_TASK_EAGER_PROPAGATES', 'False') == 'True'
 
-# Allow disabling Celery for testing or environments without Redis workers
-CELERY_ENABLED = os.getenv('CELERY_ENABLED', 'True') == 'True'
+# Enable Celery when explicitly requested or when a broker URL is configured
+_celery_flag = os.getenv('CELERY_ENABLED')
+if _celery_flag is not None:
+    CELERY_ENABLED = _celery_flag == 'True'
+else:
+    CELERY_ENABLED = bool(os.getenv('REDIS_URL') or os.getenv('CELERY_BROKER_URL'))
+
 import sys
 if 'test' in sys.argv or 'pytest' in sys.modules or any('pytest' in arg for arg in sys.argv):
     CELERY_ENABLED = False

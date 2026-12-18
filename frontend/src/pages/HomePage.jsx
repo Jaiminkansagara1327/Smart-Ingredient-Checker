@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import '../components/Home/HomePage.css';
 
-function HomePage({ onNavigate, user }) {
+function HomePage({ onNavigate }) {
     const [showScrollToTop, setShowScrollToTop] = useState(false);
 
     useEffect(() => {
@@ -93,7 +93,7 @@ function HomePage({ onNavigate, user }) {
                                 Milk Solids, <span className="highlight-danger">E150c</span>, 
                                 <span className="highlight-danger">INS 503(ii)</span>, 
                                 Salt, <span className="highlight-success">Natural Vanilla</span>, 
-                                Lecithin, <span className="highlight-danger">Synthethic Flavor</span>.
+                                Lecithin, <span className="highlight-danger">Synthetic Flavor</span>.
                              </div>
                          </div>
                          <p className="visual-caption">Real-time highlighting engine.</p>

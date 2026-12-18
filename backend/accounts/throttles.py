@@ -14,10 +14,10 @@ class LoginRateThrottle(AnonRateThrottle):
 
 
 class RegisterRateThrottle(AnonRateThrottle):
-    """10 registration attempts per hour per IP."""
+    """Registration attempts per IP."""
     scope = 'register'
 
 
 class GoogleLoginRateThrottle(AnonRateThrottle):
-    """10 Google OAuth attempts per hour per IP."""
+    """Google OAuth attempts per IP."""
     scope = 'google'

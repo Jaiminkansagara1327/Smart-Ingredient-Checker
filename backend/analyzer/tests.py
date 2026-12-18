@@ -367,3 +367,119 @@ class SecurityInputValidationTest(TestCase):
         """Normal unicode ingredient text (e.g., µg, %, °) must not be blocked."""
         response = self._post("water, sugar (12%), vitamin C (ascorbic acid), salt")
         self.assertEqual(response.status_code, 200)
+
+
+class RegressionBugFixTests(TestCase):
+    """Regression tests covering scorer macro formats, provider isolation, caching, and input types."""
+
+    def test_scorer_parses_product_rows_nutriments(self):
+        from .ingredient_scorer import IngredientScorer
+
+        scorer = IngredientScorer()
+        high_sugar_rows = {
+            "rows": [
+                {"label": "Energy", "value": 520, "unit": "kcal"},
+                {"label": "Total Sugars", "value": 55, "unit": "g"},
+                {"label": "Saturated Fat", "value": 18, "unit": "g"},
+                {"label": "Sodium", "value": 900, "unit": "mg"},
+            ],
+            "serving_size": "30g",
+            "is_liquid": False,
+        }
+        low_sugar_rows = {
+            "rows": [
+                {"label": "Energy", "value": 120, "unit": "kcal"},
+                {"label": "Total Sugars", "value": 2, "unit": "g"},
+                {"label": "Saturated Fat", "value": 1, "unit": "g"},
+                {"label": "Protein", "value": 15, "unit": "g"},
+                {"label": "Dietary Fiber", "value": 8, "unit": "g"},
+            ],
+            "serving_size": "30g",
+            "is_liquid": False,
+        }
+        high_res = scorer.calculate_score(["sugar", "palm oil", "salt"], macros=high_sugar_rows)
+        low_res = scorer.calculate_score(["oats", "almonds", "water"], macros=low_sugar_rows)
+        self.assertLess(high_res["score"], low_res["score"])
+        self.assertNotIn("legacy_fallback", high_res["details"])
+
+    def test_scorer_empty_rows_falls_back_to_legacy(self):
+        from .ingredient_scorer import IngredientScorer
+
+        scorer = IngredientScorer()
+        res = scorer.calculate_score(["water", "oats"], macros={"rows": [], "is_liquid": False})
+        self.assertTrue(res["details"].get("legacy_fallback"))
+
+    def test_ai_provider_does_not_mutate_singleton(self):
+        from .ai_service import _get_analyzer, analyze_product_from_text
+
+        analyzer = _get_analyzer()
+        initial_provider = analyzer.provider
+        analyze_product_from_text("water, oats, salt", ai_provider="openai")
+        self.assertEqual(analyzer.provider, initial_provider)
+
+    def test_non_string_analyze_text_returns_400_not_500(self):
+        client = Client()
+        for bad_val in (None, 12345, ["sugar"]):
+            res = client.post(
+                reverse("analyze_text"),
+                data=json.dumps({"text": bad_val}),
+                content_type="application/json",
+            )
+            self.assertEqual(res.status_code, 400)
+
+    def test_razorpay_order_rejects_invalid_amount(self):
+        client = Client()
+        for bad_amount in (0, -50, "abc"):
+            res = client.post(
+                reverse("create_razorpay_order"),
+                data=json.dumps({"amount": bad_amount}),
+                content_type="application/json",
+            )
+            self.assertEqual(res.status_code, 400)
+
+    def test_alternatives_cache_respects_excluded_product_name(self):
+        from .models import Product
+        from .openfoodfacts_service import find_healthier_alternatives
+
+        Product.objects.create(
+            barcode="8901111111111",
+            name="Better Biscuit A",
+            categories="Snacks, Biscuits",
+            nutriscore_grade="a",
+            ingredients_text="whole wheat flour, oats, honey",
+        )
+        Product.objects.create(
+            barcode="8902222222222",
+            name="Better Biscuit B",
+            categories="Snacks, Biscuits",
+            nutriscore_grade="b",
+            ingredients_text="wheat flour, oats, sugar",
+        )
+
+        res_a = find_healthier_alternatives("Biscuits", "d", "Better Biscuit A")
+        names_a = [item["name"] for item in res_a["alternatives"]]
+        self.assertNotIn("Better Biscuit A", names_a)
+        self.assertIn("Better Biscuit B", names_a)
+
+        res_b = find_healthier_alternatives("Biscuits", "d", "Better Biscuit B")
+        names_b = [item["name"] for item in res_b["alternatives"]]
+        self.assertNotIn("Better Biscuit B", names_b)
+        self.assertIn("Better Biscuit A", names_b)
+
+    def test_rule_based_ingredient_descriptions_are_specific_and_distinct(self):
+        from .ai_service import IngredientAnalyzer
+
+        analyzer = IngredientAnalyzer()
+        result = analyzer._analyze_with_rules(
+            "water, whole wheat flour, sugar, salt, palm oil, turmeric, raisins, baking soda, ins 621",
+            100.0,
+            {},
+            "Solid",
+            "Regular",
+        )
+        breakdown = result["ingredient_breakdown"]
+        descriptions = [item["description"] for item in breakdown]
+        # Every ingredient should get a tailored explanation rather than repeating the same boilerplate
+        self.assertEqual(len(descriptions), len(set(descriptions)))
+        raisin_desc = next(item["description"] for item in breakdown if "raisin" in item["name"])
+        self.assertNotIn("regulated food additive code", raisin_desc.lower())

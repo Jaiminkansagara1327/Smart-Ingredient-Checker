@@ -54,6 +54,45 @@ class AuthSaaSFlowTest(TestCase):
         self.assertTrue(payload["success"])
         self.assertEqual(payload["user"]["email"], self.email)
 
+    def test_refresh_rotates_cookie_and_blacklists_old_token(self):
+        user = User.objects.create_user(
+            username=self.email,
+            email=self.email,
+            password=self.password,
+        )
+        login_res = self.client.post(
+            self.token_url,
+            data=json.dumps({"email": self.email, "password": self.password}),
+            content_type="application/json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        first_refresh = login_res.cookies["ingrexa_refresh"].value
+
+        refresh_res = self.client.post(reverse("token_refresh"), data="{}", content_type="application/json")
+        self.assertEqual(refresh_res.status_code, 200)
+        second_refresh = refresh_res.cookies["ingrexa_refresh"].value
+        self.assertNotEqual(first_refresh, second_refresh)
+
+        # Old rotated refresh token must now be blacklisted
+        self.client.cookies["ingrexa_refresh"] = first_refresh
+        replay_res = self.client.post(reverse("token_refresh"), data="{}", content_type="application/json")
+        self.assertEqual(replay_res.status_code, 401)
+
+    def test_me_patch_validates_health_goal(self):
+        user = User.objects.create_user(
+            username=self.email,
+            email=self.email,
+            password=self.password,
+        )
+        access_token = str(RefreshToken.for_user(user).access_token)
+        bad_res = self.client.patch(
+            self.me_url,
+            data=json.dumps({"health_goal": "x" * 100}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
     def test_me_requires_auth(self):
         response = self.client.get(self.me_url)
         # DRF/JWT typically returns 401 when unauthenticated
@@ -79,4 +118,43 @@ class AuthSaaSFlowTest(TestCase):
         payload = response.json()
         self.assertTrue(payload["success"])
         self.assertEqual(payload["user"]["email"], self.email)
+
+    def test_refresh_rotates_cookie_and_blacklists_old_token(self):
+        user = User.objects.create_user(
+            username=self.email,
+            email=self.email,
+            password=self.password,
+        )
+        login_res = self.client.post(
+            self.token_url,
+            data=json.dumps({"email": self.email, "password": self.password}),
+            content_type="application/json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        first_refresh = login_res.cookies["ingrexa_refresh"].value
+
+        refresh_res = self.client.post(reverse("token_refresh"), data="{}", content_type="application/json")
+        self.assertEqual(refresh_res.status_code, 200)
+        second_refresh = refresh_res.cookies["ingrexa_refresh"].value
+        self.assertNotEqual(first_refresh, second_refresh)
+
+        # Old rotated refresh token must now be blacklisted
+        self.client.cookies["ingrexa_refresh"] = first_refresh
+        replay_res = self.client.post(reverse("token_refresh"), data="{}", content_type="application/json")
+        self.assertEqual(replay_res.status_code, 401)
+
+    def test_me_patch_validates_health_goal(self):
+        user = User.objects.create_user(
+            username=self.email,
+            email=self.email,
+            password=self.password,
+        )
+        access_token = str(RefreshToken.for_user(user).access_token)
+        bad_res = self.client.patch(
+            self.me_url,
+            data=json.dumps({"health_goal": "x" * 100}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )
+        self.assertEqual(bad_res.status_code, 400)
 

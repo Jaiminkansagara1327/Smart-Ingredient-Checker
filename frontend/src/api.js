@@ -1,14 +1,16 @@
 import axios from 'axios';
 
-let _accessToken = null;
+let accessToken = null;
 
-export const setAccessToken = (token) => { _accessToken = token || null; };
-export const getAccessToken = () => _accessToken;
-export const isAuthenticated = () => !!_accessToken;
-export const clearAccessToken = () => { _accessToken = null; };
+export const setAccessToken = (token) => { accessToken = token || null; };
+export const getAccessToken = () => accessToken;
+export const isAuthenticated = () => !!accessToken;
+export const clearAccessToken = () => { accessToken = null; };
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || '',
+    baseURL: API_BASE_URL,
     headers: { 'Content-Type': 'application/json' },
     timeout: 90000,
     withCredentials: true,
@@ -16,52 +18,80 @@ const api = axios.create({
 
 api.interceptors.request.use(
     (config) => {
-        if (_accessToken) config.headers['Authorization'] = `Bearer ${_accessToken}`;
+        if (accessToken) {
+            config.headers.Authorization = `Bearer ${accessToken}`;
+        }
         return config;
     },
     (error) => Promise.reject(error)
 );
 
-let _isRefreshing = false;
-let _refreshQueue = [];
+let isRefreshing = false;
+let refreshQueue = [];
+
+const flushRefreshQueue = (error, token = null) => {
+    refreshQueue.forEach(({ resolve, reject }) => {
+        if (error) {
+            reject(error);
+        } else {
+            resolve(token);
+        }
+    });
+    refreshQueue = [];
+};
+
+const AUTH_ENDPOINTS = [
+    '/api/auth/token/',
+    '/api/auth/token/refresh/',
+    '/api/auth/register/',
+    '/api/auth/google-login/',
+];
 
 api.interceptors.response.use(
     (response) => response,
     async (error) => {
-        const req = error.config;
+        const originalRequest = error.config;
+        const requestUrl = originalRequest?.url || '';
+        const isAuthCall = AUTH_ENDPOINTS.some((path) => requestUrl.includes(path));
 
-        if (error.response?.status === 401 && !req._retry) {
-            if (_isRefreshing) {
-                return new Promise((resolve) => {
-                    _refreshQueue.push((token) => {
-                        req.headers['Authorization'] = `Bearer ${token}`;
-                        resolve(api(req));
+        if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthCall) {
+            if (isRefreshing) {
+                return new Promise((resolve, reject) => {
+                    refreshQueue.push({
+                        resolve: (token) => {
+                            originalRequest.headers.Authorization = `Bearer ${token}`;
+                            resolve(api(originalRequest));
+                        },
+                        reject,
                     });
                 });
             }
 
-            req._retry = true;
-            _isRefreshing = true;
+            originalRequest._retry = true;
+            isRefreshing = true;
 
             try {
                 const res = await axios.post(
-                    `${import.meta.env.VITE_API_URL || ''}/api/auth/token/refresh/`,
+                    `${API_BASE_URL}/api/auth/token/refresh/`,
                     {},
-                    { withCredentials: true }
+                    { withCredentials: true, timeout: 90000 }
                 );
 
-                if (res.data?.access) {
-                    setAccessToken(res.data.access);
-                    _refreshQueue.forEach((cb) => cb(res.data.access));
-                    _refreshQueue = [];
-                    req.headers['Authorization'] = `Bearer ${res.data.access}`;
-                    return api(req);
+                const newToken = res.data?.access;
+                if (newToken) {
+                    setAccessToken(newToken);
+                    flushRefreshQueue(null, newToken);
+                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                    return api(originalRequest);
                 }
-            } catch {
+                throw new Error('No access token returned on refresh');
+            } catch (refreshError) {
+                flushRefreshQueue(refreshError);
                 clearAccessToken();
                 window.dispatchEvent(new CustomEvent('ingrexa:session-expired'));
+                return Promise.reject(refreshError);
             } finally {
-                _isRefreshing = false;
+                isRefreshing = false;
             }
         }
 

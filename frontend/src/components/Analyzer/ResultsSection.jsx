@@ -1,40 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api';
-import { getPrefetchedAlternatives } from './UploadSection';
-
-const RED_FLAGS = [
-    'palm oil', 'partially hydrogenated', 'hydrogenated', 'high fructose corn syrup',
-    'msg', 'monosodium glutamate', 'sodium benzoate', 'potassium sorbate',
-    'aspartame', 'sucralose', 'acesulfame', 'saccharin',
-    'artificial', 'synthetic', 'tbhq', 'bha', 'bht',
-    'sodium nitrite', 'sodium nitrate', 'propyl gallate',
-    'carrageenan', 'polysorbate', 'titanium dioxide',
-    'tartrazine', 'sunset yellow', 'brilliant blue', 'allura red',
-    'caramel color', 'caramel colour',
-];
-
-const GREEN_FLAGS = [
-    'whole wheat', 'whole grain', 'oats', 'fiber', 'fibre',
-    'olive oil', 'flaxseed', 'chia', 'quinoa',
-    'turmeric', 'ginger', 'garlic', 'cinnamon',
-    'vitamin', 'mineral', 'iron', 'calcium', 'zinc',
-    'probiotic', 'prebiotic', 'antioxidant',
-    'organic', 'natural flavor', 'natural flavour',
-    'honey', 'jaggery', 'coconut oil', 'millets',
-];
-
-const E_NUMBER = /\b(e|ins)\s*\d{3,4}[a-z]?\b/gi;
-
-function highlightIngredients(text) {
-    if (!text) return null;
-    return text.split(/(,\s*)/).map((part, idx) => {
-        const lower = part.toLowerCase().trim();
-        if (E_NUMBER.test(lower)) { E_NUMBER.lastIndex = 0; return <span key={idx} className="ingredient-red" title="Additive">{part}</span>; }
-        if (RED_FLAGS.some(k => lower.includes(k))) return <span key={idx} className="ingredient-red">{part}</span>;
-        if (GREEN_FLAGS.some(k => lower.includes(k))) return <span key={idx} className="ingredient-green">{part}</span>;
-        return <span key={idx}>{part}</span>;
-    });
-}
 
 function stripEmojis(text) {
     if (!text) return '';
@@ -42,12 +6,12 @@ function stripEmojis(text) {
 }
 
 function renderValue(val) {
-    if (!val) return 'Unknown';
-    const s = String(val).trim();
-    if (['not applicable', 'unknown'].includes(s.toLowerCase())) {
+    if (val === undefined || val === null || val === '') return 'Unknown';
+    const str = String(val).trim();
+    if (['not applicable', 'unknown'].includes(str.toLowerCase())) {
         return <span style={{ color: 'var(--color-text-tertiary)', fontSize: '0.9em' }}>Unknown</span>;
     }
-    return s;
+    return str;
 }
 
 function ScoreBadge({ score, grade, size = 'normal' }) {
@@ -59,7 +23,7 @@ function ScoreBadge({ score, grade, size = 'normal' }) {
 
     if (score !== undefined) {
         val = Number(score);
-        if (val > 10) val = val / 10;
+        if (val > 10) val /= 10;
     } else if (grade) {
         const g = grade.toLowerCase().trim();
         if (g === 'unknown' || g === 'not-applicable' || g.length > 1) {
@@ -76,7 +40,11 @@ function ScoreBadge({ score, grade, size = 'normal' }) {
     else if (val >= 2) bg = '#EE8100';
 
     return (
-        <span className={cls} style={{ background: bg, color: '#fff', padding: '4px 10px', borderRadius: '6px', fontWeight: 'bold' }} title={estimated ? 'Estimated from Nutri-Score' : 'Calculated score'}>
+        <span
+            className={cls}
+            style={{ background: bg, color: '#fff', padding: '4px 10px', borderRadius: '6px', fontWeight: 'bold' }}
+            title={estimated ? 'Estimated from Nutri-Score' : 'Calculated score'}
+        >
             {val.toFixed(1)} / 10
         </span>
     );
@@ -104,7 +72,9 @@ function NutritionPanel({ nutriments }) {
                 <h3 className="results-section-title">Nutrition Facts</h3>
                 <div className="nutrition-unavailable">
                     <p className="nutrition-unavailable-title">Nutrition data unavailable</p>
-                    <p className="nutrition-unavailable-desc">Please refer to the product packaging for nutritional values.</p>
+                    <p className="nutrition-unavailable-desc">
+                        Please refer to the product packaging for nutritional values.
+                    </p>
                 </div>
             </div>
         );
@@ -115,7 +85,9 @@ function NutritionPanel({ nutriments }) {
     const actualServing = parseServingGrams(servingSize);
 
     const options = [];
-    if (actualServing && actualServing !== 100) options.push({ label: `1 Serving (${actualServing}${baseUnit})`, grams: actualServing });
+    if (actualServing && actualServing !== 100) {
+        options.push({ label: `1 Serving (${actualServing}${baseUnit})`, grams: actualServing });
+    }
     if (isLiquid) {
         options.push({ label: '1 Glass (250ml)', grams: 250 });
         options.push({ label: '1 Can (330ml)', grams: 330 });
@@ -124,10 +96,14 @@ function NutritionPanel({ nutriments }) {
         options.push({ label: '1 Bowl (200g)', grams: 200 });
     }
 
-    const amount = isCustom ? (parseFloat(customGrams) || 0) : options[selectedServing]?.grams || 100;
+    const amount = isCustom ? parseFloat(customGrams) || 0 : options[selectedServing]?.grams || 100;
     const multiplier = amount / 100;
     const isBase = !isCustom && amount === 100;
-    const servingLabel = isCustom ? (customGrams ? `Per ${customGrams}${baseUnit}` : 'Per —') : `Per ${options[selectedServing]?.label || '100' + baseUnit}`;
+    const servingLabel = isCustom
+        ? customGrams
+            ? `Per ${customGrams}${baseUnit}`
+            : 'Per —'
+        : `Per ${options[selectedServing]?.label || `100${baseUnit}`}`;
 
     const fmt = (val, unit) => {
         if (unit === 'kcal' || unit === 'kJ') return Math.round(val);
@@ -142,7 +118,14 @@ function NutritionPanel({ nutriments }) {
 
             <div className="serving-selector">
                 {options.map((opt, idx) => (
-                    <button key={opt.label} className={`serving-btn ${!isCustom && idx === selectedServing ? 'active' : ''}`} onClick={() => { setSelectedServing(idx); setIsCustom(false); }}>
+                    <button
+                        key={opt.label}
+                        className={`serving-btn ${!isCustom && idx === selectedServing ? 'active' : ''}`}
+                        onClick={() => {
+                            setSelectedServing(idx);
+                            setIsCustom(false);
+                        }}
+                    >
                         {opt.label}
                     </button>
                 ))}
@@ -151,10 +134,14 @@ function NutritionPanel({ nutriments }) {
                         type="number"
                         className="serving-custom-input"
                         placeholder="Custom"
-                        min="1" max="5000"
+                        min="1"
+                        max="5000"
                         value={customGrams}
                         onFocus={() => setIsCustom(true)}
-                        onChange={(e) => { setCustomGrams(e.target.value); setIsCustom(true); }}
+                        onChange={(e) => {
+                            setCustomGrams(e.target.value);
+                            setIsCustom(true);
+                        }}
                         onClick={(e) => e.stopPropagation()}
                     />
                     <span className="serving-custom-unit">{baseUnit}</span>
@@ -174,7 +161,9 @@ function NutritionPanel({ nutriments }) {
                         {rows.map((row, idx) => (
                             <tr key={idx}>
                                 <td className="nt-label">{row.label}</td>
-                                <td className="nt-value">{fmt(row.value, row.unit)} {row.unit}</td>
+                                <td className="nt-value">
+                                    {fmt(row.value, row.unit)} {row.unit}
+                                </td>
                                 {!isBase && (
                                     <td className="nt-value nt-serving-val">
                                         {amount > 0 ? `${fmt(row.value * multiplier, row.unit)} ${row.unit}` : '—'}
@@ -196,7 +185,7 @@ function addToHistory(product) {
     if (!product?.name) return;
     try {
         const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        const filtered = history.filter(h => h.name !== product.name);
+        const filtered = history.filter((h) => h.name !== product.name);
         filtered.unshift({
             name: product.name,
             brand: product.brand || '',
@@ -206,30 +195,36 @@ function addToHistory(product) {
             scannedAt: new Date().toISOString(),
         });
         localStorage.setItem(HISTORY_KEY, JSON.stringify(filtered.slice(0, 1000)));
-    } catch {}
+    } catch {
+        // Ignore storage quota errors
+    }
 }
 
-function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
+function ResultsSection({ data, onAnalyzeNew }) {
     const [expandedIdx, setExpandedIdx] = useState(null);
+    const [showMethodology, setShowMethodology] = useState(false);
+
+    const meta = data?._product_meta || {};
+
+    useEffect(() => {
+        setExpandedIdx(null);
+        if (meta.name) addToHistory(meta);
+    }, [data, meta.name]);
 
     if (!data) return null;
 
     const hasFormat = data.overview && data.frequency_verdict && data.ingredient_breakdown;
-    const meta = data._product_meta || {};
-
-    useEffect(() => {
-        if (meta.name) addToHistory(meta);
-    }, [meta.name]);
-
     if (!hasFormat) {
-        return <div style={{ textAlign: 'center', padding: '3rem' }}><p>Analysis format not recognized. Please re-analyze.</p></div>;
+        return (
+            <div style={{ textAlign: 'center', padding: '3rem' }}>
+                <p>Analysis format not recognized. Please re-analyze.</p>
+            </div>
+        );
     }
 
     return (
         <section className="results-section">
             <div className="results-container" style={{ maxWidth: '900px', margin: '0 auto', padding: 'var(--spacing-2xl)' }}>
-
-                {/* Product Overview */}
                 <div className="results-card product-card">
                     {meta.name ? (
                         <div className="product-header">
@@ -251,19 +246,43 @@ function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
                                 </div>
                                 <div className="score-wrapper">
                                     <ScoreBadge score={data.score} grade={meta.nutriscore_grade} />
-                                    <div className="score-math-link" onClick={() => onNavigate('scoring')}>Methodology</div>
+                                    <button
+                                        type="button"
+                                        className="score-math-link"
+                                        onClick={() => setShowMethodology((prev) => !prev)}
+                                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                                    >
+                                        {showMethodology ? 'Hide Breakdown' : 'Methodology'}
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     ) : (
                         <div className="manual-ingredients-notice">
                             <p>Analyzed from manually entered ingredients</p>
-                            {data.details?.goal_used && (
-                                <div className="product-config-badges">
-                                    <span className="config-badge">🎯 {data.details.goal_used}</span>
-                                    <span className="config-badge">🥣 {data.details.type_used}</span>
-                                </div>
-                            )}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+                                {data.details?.goal_used && (
+                                    <div className="product-config-badges">
+                                        <span className="config-badge">🎯 {data.details.goal_used}</span>
+                                        <span className="config-badge">🥣 {data.details.type_used}</span>
+                                    </div>
+                                )}
+                                <ScoreBadge score={data.score} />
+                            </div>
+                        </div>
+                    )}
+
+                    {showMethodology && Array.isArray(data.score_breakdown) && data.score_breakdown.length > 0 && (
+                        <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '12px', background: 'rgba(0, 163, 137, 0.06)', border: '1px solid var(--color-border)' }}>
+                            <strong style={{ display: 'block', marginBottom: '0.5rem' }}>Score Factors (NOVA Group {data.nova_group})</strong>
+                            <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
+                                {data.score_breakdown.map((note, idx) => (
+                                    <li key={idx}>
+                                        {note.description}
+                                        {note.points ? ` (${note.points > 0 ? '+' : ''}${Number(note.points).toFixed(2)})` : ''}
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
                     )}
 
@@ -283,13 +302,11 @@ function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
                     </div>
                 </div>
 
-                {/* Verdict */}
                 <div className="verdict-card">
                     <h3 className="results-section-title">Verdict</h3>
                     <p className="verdict-text">{stripEmojis(data.frequency_verdict)}</p>
                 </div>
 
-                {/* Key Signals */}
                 <div className="results-card">
                     <h3 className="results-section-title">Key Signals</h3>
                     <div className="signals-grid">
@@ -307,20 +324,11 @@ function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
                         ))}
                     </div>
                 </div>
-                
-                {/* Allergy Awareness */}
+
                 {data.allergens && data.allergens.length > 0 && (
                     <div className="results-card">
                         <h3 className="results-section-title">Allergy Awareness</h3>
-
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: '0.75rem',
-                                marginTop: '1rem'
-                            }}
-                        >
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1rem' }}>
                             {data.allergens.map((allergen, idx) => (
                                 <div
                                     key={idx}
@@ -331,7 +339,7 @@ function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
                                         padding: '0.7rem 1rem',
                                         borderRadius: '12px',
                                         fontWeight: '600',
-                                        backdropFilter: 'blur(10px)'
+                                        backdropFilter: 'blur(10px)',
                                     }}
                                 >
                                     ⚠ Contains {allergen}
@@ -340,10 +348,9 @@ function ResultsSection({ data, image, onAnalyzeNew, onNavigate }) {
                         </div>
                     </div>
                 )}
-                {/* Nutrition */}
+
                 <NutritionPanel nutriments={meta.nutriments} />
 
-                {/* Ingredients */}
                 <div className="results-card">
                     <h3 className="results-section-title">Ingredient Intelligence</h3>
                     <p className="breakdown-hint">Click an ingredient to understand its role.</p>

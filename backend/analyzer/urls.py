@@ -1,18 +1,16 @@
-"""
-Analyzer App URL Configuration
-RESTful Endpoints & Resource Aliases
-"""
+"""URL routing for ingredient analysis, product search, user history, and payments."""
 from django.urls import path
+
 from . import views
 
 urlpatterns = [
-    # ── RESTful Resource Endpoints ──────────────────────────────
+    # RESTful resource endpoints
     path('products/search/', views.search_product, name='rest_search_product'),
     path('products/analyze/', views.analyze_product, name='rest_analyze_product'),
     path('products/alternatives/', views.get_alternatives, name='rest_get_alternatives'),
     path('analyses/text/', views.analyze_text, name='rest_analyze_text'),
-    
-    # ── Primary API Endpoints ────────────────────────────────────
+
+    # Primary endpoints
     path('analyze/text/', views.analyze_text, name='analyze_text'),
     path('ai-providers/', views.ai_providers, name='ai_providers'),
     path('search-product/', views.search_product, name='search_product'),
@@ -24,10 +22,10 @@ urlpatterns = [
     path('history/', views.analysis_history, name='analysis_history'),
     path('health/', views.health_check, name='health_check'),
 
-    # Async task polling (Celery + Redis)
+    # Async task polling
     path('task/<str:task_id>/', views.task_status, name='task_status'),
 
-    # Payment Gateway Endpoints (RESTful & Legacy)
+    # Razorpay payment endpoints
     path('payments/razorpay/order/', views.create_razorpay_order, name='rest_create_razorpay_order'),
     path('payments/razorpay/verify/', views.verify_razorpay_payment, name='rest_verify_razorpay_payment'),
     path('razorpay/create-order/', views.create_razorpay_order, name='create_razorpay_order'),

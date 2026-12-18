@@ -10,7 +10,7 @@ export const clearAccessToken = () => { _accessToken = null; };
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL || '',
     headers: { 'Content-Type': 'application/json' },
-    timeout: 30000,
+    timeout: 90000,
     withCredentials: true,
 });
 

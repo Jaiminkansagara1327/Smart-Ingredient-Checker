@@ -25,7 +25,7 @@ const LoginPage = ({ onNavigate, onLoginSuccess }) => {
       } catch (err) {
         console.error('Google login (access_token flow) error:', err);
         if (!err.response) {
-          setError('Cannot connect to Django backend on http://127.0.0.1:8000. Please ensure the backend is running (python manage.py runserver).');
+          setError('Unable to reach the server. If the server is waking up, please wait a moment and try again.');
         } else {
           setError(err.response?.data?.message || err.response?.data?.detail || 'Google authentication failed.');
         }
@@ -165,7 +165,7 @@ const LoginPage = ({ onNavigate, onLoginSuccess }) => {
             } catch (err) {
               console.error('Google login error', err);
               if (!err.response) {
-                setError('Cannot connect to Django backend on http://127.0.0.1:8000. Please ensure the backend is running (python manage.py runserver).');
+                setError('Unable to reach the server. If the server is waking up, please wait a moment and try again.');
               } else {
                 setError(err.response?.data?.message || err.response?.data?.detail || 'Google authentication failed.');
               }
